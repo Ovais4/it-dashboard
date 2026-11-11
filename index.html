@@ -403,6 +403,7 @@ const TRACKER_SITE_PATH     = '/sites/itteam';
 const TRACKER_FILE_NAME     = 'IT Task Tracker.xlsx';
 const CRM_SHEET_NAME        = 'CRM-ERP tickets';
 const TASKLOG_SHEET_NAME    = 'CRM-ERP Tasks (Leo)';
+const INFRA_SHEET_NAME      = 'Infrastructure Daily Checks';
 
 // IT Help Desk — personal OneDrive site
 const LIST_SITE_HOSTNAME    = 'reliancesh-my.sharepoint.com';
@@ -575,7 +576,7 @@ async function loadAllData() {
 
     // Infra sheet
     try {
-      const infraData = await getWorksheetRange(trackerSiteId, fileId, 'IT Daily Checks', null);
+      const infraData = await getWorksheetRange(trackerSiteId, fileId, INFRA_SHEET_NAME, null);
       buildInfraSection(infraData);
     } catch(e) {
       infraError = e;
