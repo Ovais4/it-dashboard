@@ -221,7 +221,7 @@
     <div class="combined-kpi-group">
       <div class="combined-kpi-label">
         <span class="label-dot" style="background:#0f9b8e"></span>
-        <span style="color:#0f9b8e">MAP/ERP Task Log — Internal (Leo)</span>
+        <span style="color:#0f9b8e">MAP/ERP Task Log — Internal</span>
       </div>
       <div class="combined-kpi-tiles" id="taskKpiSummary">
         <div class="ckpi"><div class="ckpi-label">Total tasks</div><div class="ckpi-value">—</div></div>
@@ -340,8 +340,8 @@
     </div>
   </div>
 
-  <!-- MAP/ERP TASK LOG (LEO) SECTION -->
-  <div class="section-label">MAP/ERP task log — internal (Leo)</div>
+  <!-- MAP/ERP TASK LOG SECTION -->
+  <div class="section-label">MAP/ERP task log — internal</div>
 
   <div class="kpi-row" id="taskKpiRow" style="display:none"></div>
 
@@ -402,7 +402,7 @@ const TRACKER_SITE_HOSTNAME = 'reliancesh.sharepoint.com';
 const TRACKER_SITE_PATH     = '/sites/itteam';
 const TRACKER_FILE_NAME     = 'IT Task Tracker.xlsx';
 const CRM_SHEET_NAME        = 'CRM-ERP tickets';
-const TASKLOG_SHEET_NAME    = 'CRM-ERP Tasks (Leo)';
+const TASKLOG_SHEET_NAME    = 'CRM-ERP Tasks';
 const INFRA_SHEET_NAME      = 'Infrastructure Daily Checks';
 
 // IT Help Desk — personal OneDrive site
@@ -519,6 +519,21 @@ async function getDriveItem(siteId, fileName) {
   return d.value[0].id;
 }
 
+// Find the real sheet names in the workbook so renamed tabs still load
+let _sheetNames = null;
+async function resolveSheet(siteId, itemId, wanted, pattern) {
+  if (!_sheetNames) {
+    const driveId = await graphGet(`https://graph.microsoft.com/v1.0/sites/${siteId}/drive`).then(d => d.id);
+    const d = await graphGet(`https://graph.microsoft.com/v1.0/drives/${driveId}/items/${itemId}/workbook/worksheets?$select=name,visibility`);
+    _sheetNames = (d.value || []).filter(w => w.visibility !== 'Hidden').map(w => w.name);
+    console.log('Workbook sheets:', _sheetNames);
+  }
+  if (_sheetNames.includes(wanted)) return wanted;
+  const hit = _sheetNames.find(n => pattern.test(n));
+  if (!hit) throw new Error(`Sheet "${wanted}" not found. Sheets in workbook: ${_sheetNames.join(', ')}`);
+  return hit;
+}
+
 async function getWorksheetRange(siteId, itemId, sheet, range) {
   const driveId = await graphGet(`https://graph.microsoft.com/v1.0/sites/${siteId}/drive`).then(d => d.id);
   const url = `https://graph.microsoft.com/v1.0/drives/${driveId}/items/${itemId}/workbook/worksheets/${encodeURIComponent(sheet)}/usedRange(valuesOnly=true)`;
@@ -556,7 +571,7 @@ async function loadAllData() {
 
     // CRM sheet
     try {
-      const crmData = await getWorksheetRange(trackerSiteId, fileId, CRM_SHEET_NAME, null);
+      const crmData = await getWorksheetRange(trackerSiteId, fileId, await resolveSheet(trackerSiteId, fileId, CRM_SHEET_NAME, /crm.*ticket/i), null);
       buildCRMSection(crmData);
     } catch(e) {
       console.error('CRM load failed:', e);
@@ -564,24 +579,24 @@ async function loadAllData() {
       document.getElementById('crmKpiSummary').innerHTML = `<div class="ckpi" style="grid-column:1/-1"><div class="ckpi-label" style="color:#e34948">CRM data unavailable</div><div class="ckpi-sub danger">Access error — contact IT</div></div>`;
     }
 
-    // Task log sheet (Leo)
+    // Task log sheet
     try {
-      const taskData = await getWorksheetRange(trackerSiteId, fileId, TASKLOG_SHEET_NAME, null);
+      const taskData = await getWorksheetRange(trackerSiteId, fileId, await resolveSheet(trackerSiteId, fileId, TASKLOG_SHEET_NAME, /^(?!.*ticket)(?!.*infra).*task/i), null);
       buildTaskLogSection(taskData);
     } catch(e) {
       console.error('Task log load failed:', e);
-      document.getElementById('recentTasks').innerHTML = '<li class="empty">Task log unavailable — you may not have access to this data source. Contact IT if this persists.</li>';
+      document.getElementById('recentTasks').innerHTML = '<li class="empty">Task log unavailable — ' + String(e.message || e).replace(/</g,'&lt;') + '</li>';
       document.getElementById('taskKpiSummary').innerHTML = `<div class="ckpi" style="grid-column:1/-1"><div class="ckpi-label" style="color:#e34948">Task log unavailable</div><div class="ckpi-sub danger">Access error — contact IT</div></div>`;
     }
 
     // Infra sheet
     try {
-      const infraData = await getWorksheetRange(trackerSiteId, fileId, INFRA_SHEET_NAME, null);
+      const infraData = await getWorksheetRange(trackerSiteId, fileId, await resolveSheet(trackerSiteId, fileId, INFRA_SHEET_NAME, /infra/i), null);
       buildInfraSection(infraData);
     } catch(e) {
       infraError = e;
       console.error('Infra load failed:', e);
-      document.getElementById('infraStrip').innerHTML = `<p style="color:#e34948;font-size:12px">Infrastructure data unavailable — you may not have access to this data source. Contact IT if this persists.</p>`;
+      document.getElementById('infraStrip').innerHTML = `<p style="color:#e34948;font-size:12px">Infrastructure data unavailable — ${String(e.message || e).replace(/</g,'&lt;')}</p>`;
     }
 
   } catch(e) {
@@ -1024,7 +1039,7 @@ function buildCRMSection(data) {
     : '<li class="empty">No closed MA tickets yet</li>';
 }
 
-// ─── MAP/ERP TASK LOG SECTION (LEO) ────────────────────────────────────────────
+// ─── MAP/ERP TASK LOG SECTION ────────────────────────────────────────────
 function buildTaskLogSection(data) {
   if (!data || !data.values) {
     document.getElementById('recentTasks').innerHTML = '<li class="empty">No task log data found</li>';
